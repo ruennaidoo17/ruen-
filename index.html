@@ -508,13 +508,13 @@ function partStep(dt){const P=pg.attributes.position,C=pg.attributes.col,S=pg.at
 /* ───────── Audio: everything is synthesised ───────── */
 let ac,out,mus,sfx,nz,eng=[],nosG,skid,windG,seqT=0,seqI=0,bpm=126,track=0;
 // Phones and Safari hand back a stopped context, and calls or other apps can interrupt it, so every tap or key tries again
-const wake=()=>{if(ac&&ac.state!='running'&&!paused)ac.resume()?.catch?.(()=>{})};
-let ranAt=0;const heard=()=>save.music||save.sfx;
+let ranAt=0;const wake=()=>{if(ac&&ac.state!='running'&&!paused){ranAt=performance.now();ac.resume()?.catch?.(()=>{})}};
+const heard=()=>save.music||save.sfx;
 function soundBtn(){const b=$('snd');if(b)b.textContent=!heard()?'Sound is off':ac&&ac.state=='running'?'Sound is on':'Tap for sound'}
 function audio(){if(ac){wake();return}
  // Play through the iPhone silent switch, as games and videos do
  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
- try{ac=new (window.AudioContext||webkitAudioContext)()}catch{return}ac.onstatechange=()=>{if(ac.state=='running')ranAt=performance.now();soundBtn()};wake();
+ try{ac=new (window.AudioContext||webkitAudioContext)()}catch{return}ranAt=performance.now();ac.onstatechange=()=>{if(ac.state=='running')ranAt=performance.now();soundBtn()};wake();
  out=ac.createDynamicsCompressor();out.connect(ac.destination);mus=ac.createGain();sfx=ac.createGain();mus.connect(out);sfx.connect(out);vol();
  const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;nz=b;
  const loop=(f,q,type)=>{const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nz;s.loop=true;fl.type=type;fl.frequency.value=f;fl.Q.value=q;g.gain.value=0;s.connect(fl).connect(g).connect(sfx);s.start();return g};
