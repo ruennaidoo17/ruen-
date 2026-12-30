@@ -510,15 +510,63 @@ function audio(){if(ac){if(ac.state=='suspended'&&!paused)ac.resume();return}try
  const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;nz=b;
  const loop=(f,q,type)=>{const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nz;s.loop=true;fl.type=type;fl.frequency.value=f;fl.Q.value=q;g.gain.value=0;s.connect(fl).connect(g).connect(sfx);s.start();return g};
  nosG=loop(3400,.8,'bandpass');skid=loop(1100,3,'bandpass');windG=loop(500,.5,'lowpass');
- const sh=ac.createWaveShaper(),cv=new Float32Array(256);for(let i=0;i<256;i++)cv[i]=Math.tanh((i/128-1)*2.4);sh.curve=cv;
- for(let k=0;k<2;k++){const f=ac.createBiquadFilter(),g=ac.createGain(),w=ac.createWaveShaper();w.curve=cv;f.type='lowpass';f.Q.value=2;g.gain.value=0;const os=[['sawtooth',1,.42],['square',.5,.3],['sawtooth',1.505,.14],['triangle',.25,.4]].map(([t,m,a])=>{const o=ac.createOscillator(),og=ac.createGain();o.type=t;og.gain.value=a;o.connect(og).connect(w);o.start();return[o,m]});w.connect(f).connect(g).connect(sfx);eng.push({os,f,g})}
+ eng=[makeEngine(ac,sfx,nz),makeEngine(ac,sfx,nz)];
  seqT=ac.currentTime+.1}
+/* Engine voices. at/amp: when each cylinder fires (crank degrees) and how hard it reaches the tailpipe.
+   ring: exhaust resonances [Hz, sharpness, level]. No catalyst: sharp pulses, lots of rasp, open top end, pops when the throttle shuts. */
+const every=(n,amp,off=()=>0)=>({at:amp.map((_,i)=>i*720/n+off(i)),amp});
+const VOICE={
+ // 2.0 Duratec four: hard-edged, buzzy, rasps as it climbs
+ fiesta:{...every(4,[1,.93,.98,.9]),body:0.16,decay:34,rasp:.5,ring:[[165,3,.7],[430,4,.8],[1150,4,.75],[2300,5,.45]],pipe:.0062,drive:2.2,top:[1500,7200],turbo:0,dump:0,pop:.55},
+ // SR20DET: deeper and hollower through a big single pipe, loud spool and blow-off
+ sentra:{...every(4,[1,.84,.95,.78]),body:0.6,decay:58,rasp:.38,ring:[[105,3,1],[260,4,.95],[620,4,.6],[1500,5,.3]],pipe:.0085,drive:2.6,top:[1100,5400],turbo:.8,dump:1,pop:.9},
+ // Volvo five: uneven runners give the off-beat warble
+ s40:{...every(5,[1,.62,.92,.55,.8],i=>[0,5,-3,6,-2][i]),body:0.2,decay:52,rasp:.34,ring:[[120,3,.9],[340,4,1],[780,5,.7],[1700,5,.3]],pipe:.0078,drive:2.3,top:[1200,5800],turbo:.65,dump:.45,pop:.7},
+ // VQ37 V6: two banks slightly out of step, brassy and metallic up top
+ z370:{...every(6,[1,.66,.96,.7,1,.62],i=>i%2?11:0),body:0.18,decay:36,rasp:.58,ring:[[140,3,.8],[390,4,.8],[910,6,1],[1900,6,.75],[3100,6,.35]],pipe:.0056,drive:3,top:[1400,7800],turbo:0,dump:0,pop:.8},
+ 4:{...every(4,[1,.9,.96,.88]),body:0.4,decay:45,rasp:.35,ring:[[140,3,.8],[380,4,.8],[1000,4,.5]],pipe:.007,drive:2,top:[1100,5200],turbo:.3,dump:.3,pop:.3},
+ 6:{...every(6,[1,.85,.95,.8,1,.85]),body:0.35,decay:36,rasp:.35,ring:[[150,3,.8],[480,4,.9],[1300,5,.6]],pipe:.006,drive:2,top:[1200,6000],turbo:0,dump:0,pop:.3},
+ 8:{...every(8,[1,.4,.95,1,.42,.9,.4,.45]),body:0.45,decay:62,rasp:.3,ring:[[85,3,1.1],[210,4,1],[520,4,.5]],pipe:.0095,drive:2.6,top:[900,4200],turbo:0,dump:0,pop:.5},
+ 10:{...every(10,[1,.8,.95,.85,1,.8,.9,.85,1,.8]),body:0.25,decay:28,rasp:.4,ring:[[220,3,.6],[700,4,.9],[1700,5,.8],[3200,5,.4]],pipe:.0045,drive:2.4,top:[1600,8500],turbo:0,dump:0,pop:.4}};
+const REF=3000,vcache={};
+function voiceBuffers(c,id,cyl){const key=(VOICE[id]?id:cyl)+'@'+c.sampleRate;if(vcache[key])return vcache[key];const V=VOICE[id]||VOICE[cyl]||VOICE[4],sr=c.sampleRate,CY=16,len=Math.round(CY*120/REF*sr),rn=rng(cyl*31+V.decay);
+ // One loop holds 16 engine cycles so it does not sound like a single wave repeating
+ const loop=hot=>{const b=c.createBuffer(1,len,sr),d=b.getChannelData(0),per=len/CY;let ns=0;
+  for(let k=0;k<CY;k++)V.at.forEach((deg,i)=>{const a=V.amp[i]*(1+(rn()-.5)*(hot?.1:.24)),s0=Math.floor((k+(deg+(rn()-.5)*(hot?1.5:5))/720)*per),dec=V.decay*(hot?1:1.7)/720*per,att=(hot?2.2:9)/720*per,n=Math.floor(dec*6);
+   for(let j=0;j<n;j++){const e=(1-Math.exp(-j/att))*Math.exp(-j/dec);ns+=((rn()*2-1)-ns)*(hot?.75:.3);d[((s0+j)%len+len)%len]+=a*e*(1-.55*Math.min(1,j/(dec*2.2)))+a*e*ns*V.rasp*(hot?1.5:.5)}});
+  // A tailpipe radiates the edge of each pulse far better than its body; body sets how much weight stays
+  let lpv=0;const kk=1-Math.exp(-6.2832*900/sr);for(let pass=0;pass<2;pass++)for(let i=0;i<len;i++){const x=d[i];lpv+=(x-lpv)*kk;if(pass)d[i]=x*V.body*(hot?1:1.6)+(x-lpv)*1.7}
+  let m=0,q=0;for(const x of d)m+=x;m/=len;for(let i=0;i<len;i++){d[i]-=m;q+=d[i]*d[i]}q=.3/Math.sqrt(q/len);for(let i=0;i<len;i++)d[i]*=q;return b};
+ // The pipe: a short impulse response with fixed resonances, so the tone stays put while the revs move through it
+ const il=Math.floor(sr*.11),ir=c.createBuffer(1,il,sr),h=ir.getChannelData(0);h[0]=1;for(let n=1;n<9;n++){const at=Math.floor(n*V.pipe*sr);if(at<il)h[at]+=Math.pow(-.62,n)}
+ for(const[f,q,a]of V.ring)for(let i=0;i<il;i++){const x=i/sr;h[i]+=a*Math.sin(6.2832*f*x)*Math.exp(-Math.PI*f*x/q)*6.2832*f/(sr*q)*2.4}
+ let e=0;for(const x of h)e+=x*x;for(let i=0;i<il;i++)h[i]/=Math.sqrt(e);
+ return vcache[key]={V,on:loop(true),off:loop(false),ir}}
+function makeEngine(c,dest,noise){const N=t=>c.createGain(),gOn=N(),gOff=N(),pre=N(),cv=c.createConvolver(),lp=c.createBiquadFilter(),sh=c.createWaveShaper(),dc=c.createBiquadFilter(),bite=c.createBiquadFilter(),cut=N(),g=N();cv.normalize=false;
+ const w=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/512-1;w[i]=Math.tanh(x*2.2+.12)-Math.tanh(.12)}sh.curve=w;sh.oversample='2x';lp.type='lowpass';lp.Q.value=.8;dc.type='highpass';dc.frequency.value=32;bite.type='highshelf';bite.frequency.value=900;bite.gain.value=11;g.gain.value=0;gOn.gain.value=0;
+ gOn.connect(pre);gOff.connect(pre);pre.connect(cv).connect(bite).connect(lp).connect(sh).connect(dc).connect(cut).connect(g).connect(dest);
+ // Turbo: a thin whistle plus rushing air
+ const wh=c.createOscillator(),wg=N(),ai=c.createBufferSource(),af=c.createBiquadFilter(),ag=N();wh.type='sine';wg.gain.value=ag.gain.value=0;ai.buffer=noise;ai.loop=true;af.type='bandpass';af.Q.value=5;wh.connect(wg).connect(dest);ai.connect(af).connect(ag).connect(dest);wh.start();ai.start();
+ return{c,dest,noise,gOn,gOff,pre,cv,lp,cut,g,wh,wg,af,ag,id:null,boost:0,was:false,last:0,popT:0}}
+function tuneEngine(e,id,cyl){if(e.id===id)return;e.id=id;const b=voiceBuffers(e.c,id,cyl);e.V=b.V;e.src?.forEach(s=>s.stop());e.cv.buffer=b.ir;e.src=[[b.on,e.gOn],[b.off,e.gOff]].map(([x,to])=>{const s=e.c.createBufferSource();s.buffer=x;s.loop=true;s.connect(to);s.start();return s});e.pre.gain.value=b.V.drive*.42;e.boost=0}
+function blast(e,t,f,q,l,g,type='bandpass',to){const s=e.c.createBufferSource(),fl=e.c.createBiquadFilter(),a=e.c.createGain();s.buffer=e.noise;fl.type=type;fl.frequency.value=f;fl.Q.value=q;a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+.002);a.gain.exponentialRampToValueAtTime(.001,t+l);s.connect(fl).connect(a).connect(to||e.dest);s.start(t,Math.random()*1.5);s.stop(t+l+.02)}
+function runEngine(e,t,s,gas,level){tuneEngine(e,s.st.id,s.st.cyl);const V=e.V,rpm=s.rpm,load=gas&&s.cut<=0&&!s.blown,dt=clamp(t-e.last,0,.1);e.last=t;const sm=(p,v,k)=>p.setTargetAtTime(v,t,k);
+ for(const x of e.src)sm(x.playbackRate,Math.max(.15,rpm*s.st.red/REF)*(1+(Math.random()-.5)*.006),.014);
+ sm(e.gOn.gain,load?1:.12,.018);sm(e.gOff.gain,load?.12:.75,.03);sm(e.lp.frequency,lerp(V.top[0],V.top[1],clamp(rpm*rpm*.75+(load?.25:0)))*(load?1:.6),.03);
+ sm(e.g.gain,s.blown?0:level*(load?.42+rpm*.3:.24+rpm*.12),.025);
+ // Rev limiter chops the spark
+ sm(e.cut.gain,load&&rpm>1.0&&(t*17%1)<.45?.15:1,.004);
+ const tb=clamp(V.turbo+.28*s.st.turbo);e.boost+=((load?clamp((rpm-.28)*1.7):0)-e.boost)*Math.min(1,dt*(load?2.6:9));sm(e.wh.frequency,2400+e.boost*5200+rpm*900,.05);sm(e.wg.gain,s.blown?0:level*tb*e.boost*.035,.05);sm(e.af.frequency,1800+e.boost*3800,.05);sm(e.ag.gain,s.blown?0:level*tb*e.boost*.13,.05);
+ // Throttle shuts at high revs: blow-off valve, then unburnt fuel cracking in an open pipe
+ if(e.was&&!load&&!s.blown){const dump=Math.max(V.dump,s.st.turbo*.2);if(e.boost>.35&&dump)for(let i=0;i<(V.dump>.8?4:1);i++)blast(e,t+i*.052,3600-i*420,1.1,V.dump>.8?.1:.26,level*dump*.42*(1-i*.17));if(rpm>.55){e.popT=t+.7;blast(e,t+.012,190,.8,.09,level*V.pop*1.5,'lowpass')}}
+ if(load&&!e.was)e.popT=0;e.was=load;
+ if(!load&&t<e.popT&&rpm>.35&&Math.random()<dt*24*V.pop){const h=.5+Math.random();blast(e,t+Math.random()*.02,500+Math.random()*1300,.9,.035+Math.random()*.05,level*V.pop*.8*h);blast(e,t,160,.8,.06,level*V.pop*.8*h,'lowpass')}}
 function vol(){if(ac){mus.gain.value=save.music?.34:0;sfx.gain.value=save.sfx?.8:0}}
-function engine(k,s,gas,g){if(!ac)return;const e=eng[k],t=ac.currentTime,hz=Math.max(20,s.rpm*s.st.red/60*s.st.cyl/2);for(const[o,m]of e.os)o.frequency.setTargetAtTime(hz*m*(.997+Math.random()*.006),t,.018);e.f.frequency.setTargetAtTime(280+s.rpm*(gas?3400:1100),t,.04);e.g.gain.setTargetAtTime(s.blown?0:g*(gas&&s.cut<=0?.2:.1),t,.03)}
-const hush=()=>{if(ac){const t=ac.currentTime;eng.forEach(e=>e.g.gain.setTargetAtTime(0,t,.08));[nosG,skid,windG].forEach(g=>g.gain.setTargetAtTime(0,t,.05))}};
+function engine(k,s,gas,g){if(ac&&ac.state=='running')runEngine(eng[k],ac.currentTime,s,gas,g)}
+const hush=()=>{if(ac){const t=ac.currentTime;eng.forEach(e=>{[e.g,e.wg,e.ag].forEach(x=>x.gain.setTargetAtTime(0,t,.06));e.was=false;e.popT=0});[nosG,skid,windG].forEach(g=>g.gain.setTargetAtTime(0,t,.05))}};
 function hit(t,f0,f1,l,g,type='sine',to=sfx){const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+l);a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(a).connect(to);o.start(t);o.stop(t+l)}
 function nzhit(t,f,l,g,to=sfx,type='highpass'){const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),a=ac.createGain();s.buffer=nz;fl.type=type;fl.frequency.value=f;a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+l);s.connect(fl).connect(a).connect(to);s.start(t,Math.random());s.stop(t+l)}
-const snd=n=>{if(!ac)return;const t=ac.currentTime;({shift(){hit(t,170,50,.09,.5);nzhit(t,1500,.06,.25)},perfect(){hit(t,170,50,.09,.5);hit(t,880,1320,.16,.16,'triangle')},turbo(){nzhit(t,2600,.32,.22,sfx,'bandpass')},beep(){hit(t,520,500,.22,.3,'square')},go(){hit(t,1040,1000,.5,.3,'square')},crash(){nzhit(t,300,1.3,1,sfx,'lowpass');hit(t,120,28,.8,1);nzhit(t,3000,.7,.5)},near(){nzhit(t,900,.35,.4,sfx,'bandpass')},buy(){hit(t,660,990,.12,.2,'triangle');nzhit(t+.05,2000,.12,.2)},blow(){hit(t,90,25,.7,1);nzhit(t,500,.9,.8,sfx,'lowpass')},win(){[0,4,7,12].forEach((n,i)=>hit(t+i*.09,440*2**(n/12),440*2**(n/12),.35,.16,'triangle'))}})[n]?.()};
+const snd=n=>{if(!ac)return;const t=ac.currentTime;({shift(){hit(t,170,50,.09,.5);nzhit(t,1500,.06,.25)},perfect(){hit(t,170,50,.09,.5);hit(t,880,1320,.16,.16,'triangle')},beep(){hit(t,520,500,.22,.3,'square')},go(){hit(t,1040,1000,.5,.3,'square')},crash(){nzhit(t,300,1.3,1,sfx,'lowpass');hit(t,120,28,.8,1);nzhit(t,3000,.7,.5)},near(){nzhit(t,900,.35,.4,sfx,'bandpass')},buy(){hit(t,660,990,.12,.2,'triangle');nzhit(t+.05,2000,.12,.2)},blow(){hit(t,90,25,.7,1);nzhit(t,500,.9,.8,sfx,'lowpass')},win(){[0,4,7,12].forEach((n,i)=>hit(t+i*.09,440*2**(n/12),440*2**(n/12),.35,.16,'triangle'))}})[n]?.()};
 const BASS=[[0,0,-1,0,3,-1,0,-1,0,0,-1,7,5,-1,3,-1],[0,-1,0,-1,0,0,10,-1,0,-1,0,-1,8,7,-1,3],[0,-1,-1,0,-1,-1,5,-1,0,-1,-1,0,-1,3,2,-1],[0,0,0,-1,0,0,12,-1,0,0,0,-1,10,-1,7,5]];
 const CH=[[0,3,7,10],[-4,0,3,7],[-2,2,5,10],[-5,-1,2,7]];
 function music(){if(!ac||!save.music||paused)return;const sp=15/bpm;if(seqT<ac.currentTime-.3)seqT=ac.currentTime+.05;while(seqT<ac.currentTime+.14){const i=seqI%16,bar=(seqI>>4),t=seqT+(i%2?sp*.12:0),ch=CH[(bar>>1)%4],root=55*2**([0,-2,1,3][track]/12),sec=(bar>>3)%4;
@@ -534,7 +582,7 @@ let mode='menu',paused=false,car=null,race=null,tNow=0;const keys={gas:false,nos
 function refreshCar(){car?.free();car=buildCar(save.cur,mine().st);scene.add(car.root);ru.neonA.value.set(mine().st.neon||'#000')}
 const bulk=x=>Object.fromEntries(Object.keys(NOLV).map(k=>[k,x]));
 function rivalStyle(name,id){const r=rng([...name].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7)),p=a=>a[Math.floor(r()*a.length)];const pc=p(PAINT);return{paint:pc,vinyl:1+Math.floor(r()*5),vcol:p(PAINT.filter(x=>x!=pc)),neon:p(NEON.slice(1)),rim:Math.floor(r()*4),wing:Math.floor(r()*4),kit:1+Math.floor(r()*2)}}
-function startRace(ev){audio();race?.cleanup();
+function startRace(ev){audio();rev=null;race?.cleanup();
  const v=VENUES[ev.v];track=ev.v;bpm=v.bpm;buildWorld(v,ev.dist);
  const me=mkSim(stats(save.cur,mine().lv,mine().st.fd)),rv=mkSim(stats(ev.car,bulk(ev.lv))),rc=buildCar(ev.car,rivalStyle(ev.name,ev.car));scene.add(rc.root);
  const r=rng(Date.now()&65535),tr=[],dens=ev.traffic;
@@ -549,7 +597,7 @@ let msgT=0;function say(a,b='',t=1){$('msg').textContent=a;$('sub').textContent=
 function press(k){if(mode!='race'||paused)return;const R0=race,m=R0.me;audio();
  if(R0.phase=='intro'){if(k=='shift')R0.t=2.4;return}
  if(k=='shift'){if(!m.g){if(R0.phase=='stage'){if(!R0.jump){R0.jump=.45;say('Too early','You will be slow off the line',1)}return}dropClutch()}
-  else{const q=shiftUp(m);if(q){snd(q=='perfect'?'perfect':'shift');if(m.st.turbo)snd('turbo');if(q=='perfect'){R0.perf++;say('Perfect shift')}else if(q!='good')say(q=='early'?'Early':'Late','',.7);if(q!='early')exhaust(false,8);R0.shake=.25}}}
+  else{const q=shiftUp(m);if(q){snd(q=='perfect'?'perfect':'shift');if(q=='perfect'){R0.perf++;say('Perfect shift')}else if(q!='good')say(q=='early'?'Early':'Late','',.7);if(q!='early')exhaust(false,8);R0.shake=.25}}}
  if(k=='down'&&shiftDown(m))snd('shift');
  if((k=='left'||k=='right')&&R0.phase=='run'&&m.g&&!R0.crash){const n=R0.ml+(k=='left'?-1:1);if(n<0||n>3)return;if(n==R0.rl&&Math.abs(m.d-R0.rv.d)<4.6){R0.shake=.6;m.v*=.97;snd('shift');for(let i=0;i<14;i++)spark((R0.mx+R0.rx)/2,.6,-m.d,m.v);say('Door to door','',.7);return}R0.ml=n;R0.lastLane=tNow}}
 function dropClutch(auto){const R0=race,m=R0.me;R0.react=R0.t+0;const q=launch(m);if(coarse)$('tn').textContent='Nitrous';snd('shift');say(q=='perfect'?'Perfect launch':q=='spin'?'Wheelspin':'Bogged down',auto?'Press Shift on green next time':'');R0.lq=q;if(q=='perfect')R0.perf++}
@@ -604,13 +652,15 @@ function setPause(p){if(mode!='race')return;paused=p;$('pause').hidden=!p;if(p){
 
 /* ───────── Garage UI ───────── */
 let tab='race',yaw=.7,pitch=.13,drag=null,quick={v:0,d:804,t:1};
-function garage(){mode='menu';race?.cleanup();paused=false;ac?.resume();hush();$('end').hidden=$('pause').hidden=$('hud').hidden=true;$('menu').hidden=false;
+let rev=null;
+function revStep(dt){const v=rev;v.t+=dt;const on=v.t>.7&&v.t<1||v.t>1.6&&v.t<1.95||v.t>2.7&&v.t<4.5,s=v.s;s.rpm=on?Math.min(1.02,s.rpm+dt*(v.t>2.5?.62:1.9)):Math.max(.14,s.rpm-dt*(.35+s.rpm*.9));if(on&&s.rpm>=1.02)s.rpm=.985;engine(0,s,on,.9);car.g.rotation.z=on&&!calm?Math.sin(tNow*70)*.0025:0;if(v.t>6.6){rev=null;hush()}}
+function garage(){mode='menu';rev=null;race?.cleanup();paused=false;ac?.resume();hush();$('end').hidden=$('pause').hidden=$('hud').hidden=true;$('menu').hidden=false;
  let v=0;for(let i=0;i<3;i++)if([0,1,2].every(k=>save.won[VENUES[i].id+k]))v=i+1;else break;track=v;bpm=VENUES[v].bpm;buildWorld(VENUES[v],804);refreshCar();ru.neonB.value.set('#000');car.lights(false);draw()}
 const mkEv=(v,i)=>{const[name,car,lv,skill,dist,traffic,prize]=VENUES[v].ev[i];return{v,i,key:VENUES[v].id+i,name,car,lv,skill,dist,traffic,prize}};
 const btn=(on,label,data,cls='')=>`<button class="${cls}" aria-pressed="${!!on}" ${data}>${label}</button>`;
 function draw(){const B=$('body'),me=mine(),st=stats(save.cur,me.lv,me.st.fd),e=estimate(st),C=CARS[save.cur];
  $('cash').textContent=money(save.cash);$('tabs').innerHTML=[['race','Race'],['parts','Parts'],['style','Style'],['cars','Cars'],['more','More']].map(([k,n])=>btn(tab==k,n,`data-tab="${k}"`)).join('');
- $('info').innerHTML=`<h2>${C.name}</h2><dl><div><dt>Power</dt><dd>${Math.round(st.hp)} hp</dd></div><div><dt>Weight</dt><dd>${Math.round(st.m)} kg</dd></div><div><dt>Best possible 1/4 mile</dt><dd>${e.t.toFixed(2)} s</dd></div></dl>`;
+ $('info').innerHTML=`<h2>${C.name}</h2><dl><div><dt>Power</dt><dd>${Math.round(st.hp)} hp</dd></div><div><dt>Weight</dt><dd>${Math.round(st.m)} kg</dd></div><div><dt>Best possible 1/4 mile</dt><dd>${e.t.toFixed(2)} s</dd></div></dl><button id="rev">Rev the engine</button>`;
  let h='';
  if(tab=='race'){let open=true;h=VENUES.map((v,vi)=>{const was=open;const won=[0,1,2].filter(i=>save.won[v.id+i]).length;open=open&&won==3;if(!was)return`<div><h3>${v.name}</h3><p>Beat everyone at ${VENUES[vi-1].name} to get in.</p></div>`;
    return`<div><h2>${v.name}</h2><p>${v.blurb}</p></div>`+v.ev.map((_,i)=>{const x=mkEv(vi,i),lock=i&&!save.won[v.id+(i-1)];return`<div class="ev ${save.won[x.key]?'won':''}"><div><h3>${x.name}</h3><p>${CARS[x.car].name}, ${x.dist} m, ${x.traffic?'traffic':'clear road'}. ${money(x.prize*(save.won[x.key]?.5:1))}</p></div><button ${lock?'disabled':''} data-ev="${vi},${i}">${lock?'Locked':'Race'}</button></div>`}).join('')}).join('');
@@ -633,10 +683,11 @@ $('menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
  if(d.tab)tab=d.tab;else if(d.ev){startRace(mkEv(...d.ev.split(',').map(Number)));return}
  else if(d.buy){const l=mine().lv[d.buy],c=PARTS[d.buy].cost[l];if(save.cash<c)return;save.cash-=c;mine().lv[d.buy]++;snd('buy')}
  else if(d.st){mine().st[d.st]=d.n!=null?+d.n:d.v;refreshCar()}
- else if(d.car){if(!save.own[d.car]){save.cash-=CARS[d.car].price;save.own[d.car]={lv:{...NOLV},st:defStyle(d.car)};snd('buy')}save.cur=d.car;refreshCar()}
+ else if(d.car){rev=null;hush();if(!save.own[d.car]){save.cash-=CARS[d.car].price;save.own[d.car]={lv:{...NOLV},st:defStyle(d.car)};snd('buy')}save.cur=d.car;refreshCar()}
  else if(d.q)quick[d.q]=+d.n;else if(d.set){save[d.set]=!save[d.set];vol()}
  else if(d.ql){save.quality=d.ql;applyQ()}
  else if(b.id=='qgo'){const me=mine();const avg=Object.values(me.lv).reduce((a,x)=>a+x)/6;startRace({v:quick.v,i:0,key:'',name:['Nico Brandt','Sunny Adeyemi','Petra Holm','Lou Castellan'][Math.floor(Math.random()*4)],car:save.cur,lv:avg,skill:.6+Math.random()*.25,dist:quick.d,traffic:quick.t*.9,prize:quick.d*1.5});return}
+ else if(b.id=='rev'){rev={t:0,s:mkSim(stats(save.cur,mine().lv,mine().st.fd))};return}
  else if(b.id=='how'){$('help').hidden=false;$('helpok').focus();return}
  else if(b.id=='reset'){if(b.dataset.sure){try{localStorage.removeItem(KEY)}catch{}location.reload();return}b.dataset.sure=1;b.textContent='Tap again to erase';return}
  const foc=[...b.attributes].filter(a=>/^data-/.test(a.name)).map(a=>`[${a.name}="${a.value}"]`).join('');store();draw();if(foc)$('menu').querySelector('button'+foc)?.focus()});
@@ -699,12 +750,12 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-prev)/
  if(save.quality=='auto'&&!paused&&++frames>40&&!document.hidden){slowN=lerp(slowN,now-prev>25?1:0,.03);if(slowN>.8){slowN=0;frames=0;if(prCap>1)prCap=1;else if(bloom.enabled)bloom.enabled=false;else if(prCap>.6){prCap=.6;road.getRenderTarget().setSize(320,320)}resize()}}
  prev=now;if(paused)return;tick(dt)}
 function tick(dt){tNow+=dt;if(mode=='race'){const s=dt*race.slow,n=Math.ceil(s/.0084);for(let i=0;i<n&&mode=='race';i++)raceStep(s/n);if(mode=='race'){place(s);hud();if(msgT>0&&(msgT-=dt)<=0){$('msg').textContent='';$('sub').textContent=''}}partStep(s)}
- else if(mode=='menu'){ru.carA.value.set(0,-6,0,0);ru.carB.value.set(0,9999,0,0)}
+ else if(mode=='menu'){if(rev)revStep(dt);ru.carA.value.set(0,-6,0,0);ru.carB.value.set(0,9999,0,0)}
  view(dt);const p=cam.position;sky.position.set(p.x,0,p.z);road.position.z=p.z-500;ru.time.value=tNow%1000;lens.uniforms.time.value=tNow%10;
  const lz=Math.round((p.z-6)/36)*36;passing.position.set(p.x<0?-6:6,8,lz);key.position.set(p.x-5,9,p.z+6);key.target.position.set(p.x,0,p.z-4);
  parts.material.uniforms.h.value=innerHeight*prCap*.9;if(race?race.me.d<90||race.me.d>race.ev.dist-160:1)crowd(tNow);rainStep(tNow,race?race.me.v:0);if(!window.__noDraw)comp.render(dt)}
 setInterval(music,40);
-window.__wa={setYaw(y){yaw=y},stats,estimate,VENUES,CARS,NOLV,PARTS,bulk,mkSim,step,launch,shiftUp,tick,press,keys,save,startRace,mkEv,garage,get race(){return race},get mode(){return mode},stop(){paused=true},go(){paused=false}};
+window.__wa={makeEngine,runEngine,VOICE,get rev(){return rev},get ac(){return ac},get eng(){return eng},setYaw(y){yaw=y},stats,estimate,VENUES,CARS,NOLV,PARTS,bulk,mkSim,step,launch,shiftUp,tick,press,keys,save,startRace,mkEv,garage,get race(){return race},get mode(){return mode},stop(){paused=true},go(){paused=false}};
 await Promise.race([document.fonts.load('italic 800 50px "Barlow Condensed"'),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});
 resize();garage();$('load').remove();if(!save.seen)$('help').hidden=false;requestAnimationFrame(frame);
 </script>
