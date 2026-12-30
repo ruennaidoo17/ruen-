@@ -535,17 +535,17 @@ function audio(){if(ac){if(stuck){rebuild();return}wake();return}
 const every=(n,amp,off=()=>0)=>({at:amp.map((_,i)=>i*720/n+off(i)),amp});
 const VOICE={
  // 2.0 Duratec four: hard-edged, buzzy, rasps as it climbs
- fiesta:{...every(4,[1,.93,.98,.9]),body:0.16,decay:34,rasp:.5,ring:[[165,3,.7],[430,4,.8],[1150,4,.75],[2300,5,.45]],pipe:.0062,drive:2.2,top:[1500,7200],turbo:0,dump:0,pop:.55},
+ fiesta:{...every(4,[1,.93,.98,.9]),body:0.16,eq:[4,4,-3,.78],decay:34,rasp:.5,ring:[[165,3,.7],[430,4,.8],[1150,4,.75],[2300,5,.45]],pipe:.0062,drive:2.2,top:[1500,7200],turbo:0,dump:0,pop:.55},
  // SR20DET: deeper and hollower through a big single pipe, loud spool and blow-off
- sentra:{...every(4,[1,.84,.95,.78]),body:0.6,decay:58,rasp:.38,ring:[[105,3,1],[260,4,.95],[620,4,.6],[1500,5,.3]],pipe:.0085,drive:2.6,top:[600,3000],turbo:.8,dump:1,pop:.9},
+ sentra:{...every(4,[1,.84,.95,.78]),body:0.6,eq:[7,5,-1,.52],decay:58,rasp:.38,ring:[[105,3,1],[260,4,.95],[620,4,.6],[1500,5,.3]],pipe:.0085,drive:2.6,top:[600,3000],turbo:.8,dump:1,pop:.9},
  // Volvo five: uneven runners give the off-beat warble
- s40:{...every(5,[1,.62,.92,.55,.8],i=>[0,5,-3,6,-2][i]),body:0.2,decay:52,rasp:.34,ring:[[120,3,.9],[340,4,1],[780,5,.7],[1700,5,.3]],pipe:.0078,drive:2.3,top:[1200,5800],turbo:.65,dump:.45,pop:.7},
+ s40:{...every(5,[1,.62,.92,.55,.8],i=>[0,5,-3,6,-2][i]),body:0.2,eq:[3,6,0,.66],decay:52,rasp:.34,ring:[[120,3,.9],[340,4,1],[780,5,.7],[1700,5,.3]],pipe:.0078,drive:2.3,top:[1200,5800],turbo:.65,dump:.45,pop:.7},
  // VQ37 V6: two banks slightly out of step, brassy and metallic up top
- z370:{...every(6,[1,.66,.96,.7,1,.62],i=>i%2?11:0),body:0.18,decay:36,rasp:.58,ring:[[140,3,.8],[390,4,.8],[910,6,1],[1900,6,.75],[3100,6,.35]],pipe:.0056,drive:3,top:[1400,7800],turbo:0,dump:0,pop:.8},
- 4:{...every(4,[1,.9,.96,.88]),body:0.4,decay:45,rasp:.35,ring:[[140,3,.8],[380,4,.8],[1000,4,.5]],pipe:.007,drive:2,top:[1100,5200],turbo:.3,dump:.3,pop:.3},
- 6:{...every(6,[1,.85,.95,.8,1,.85]),body:0.35,decay:36,rasp:.35,ring:[[150,3,.8],[480,4,.9],[1300,5,.6]],pipe:.006,drive:2,top:[1200,6000],turbo:0,dump:0,pop:.3},
- 8:{...every(8,[1,.4,.95,1,.42,.9,.4,.45]),body:0.45,decay:62,rasp:.3,ring:[[85,3,1.1],[210,4,1],[520,4,.5]],pipe:.0095,drive:2.6,top:[900,4200],turbo:0,dump:0,pop:.5},
- 10:{...every(10,[1,.8,.95,.85,1,.8,.9,.85,1,.8]),body:0.25,decay:28,rasp:.4,ring:[[220,3,.6],[700,4,.9],[1700,5,.8],[3200,5,.4]],pipe:.0045,drive:2.4,top:[1600,8500],turbo:0,dump:0,pop:.4}};
+ z370:{...every(6,[1,.66,.96,.7,1,.62],i=>i%2?11:0),body:0.18,eq:[7,5,-5,.66],decay:36,rasp:.58,ring:[[140,3,.8],[390,4,.8],[910,6,1],[1900,6,.75],[3100,6,.35]],pipe:.0056,drive:3,top:[1400,7800],turbo:0,dump:0,pop:.8},
+ 4:{...every(4,[1,.9,.96,.88]),body:0.4,eq:[4,4,-4,.7],decay:45,rasp:.35,ring:[[140,3,.8],[380,4,.8],[1000,4,.5]],pipe:.007,drive:2,top:[1100,5200],turbo:.3,dump:.3,pop:.3},
+ 6:{...every(6,[1,.85,.95,.8,1,.85]),body:0.35,eq:[5,4,-4,.68],decay:36,rasp:.35,ring:[[150,3,.8],[480,4,.9],[1300,5,.6]],pipe:.006,drive:2,top:[1200,6000],turbo:0,dump:0,pop:.3},
+ 8:{...every(8,[1,.4,.95,1,.42,.9,.4,.45]),body:0.45,eq:[6,5,-5,.52],decay:62,rasp:.3,ring:[[85,3,1.1],[210,4,1],[520,4,.5]],pipe:.0095,drive:2.6,top:[900,4200],turbo:0,dump:0,pop:.5},
+ 10:{...every(10,[1,.8,.95,.85,1,.8,.9,.85,1,.8]),body:0.25,eq:[5,4,-4,.75],decay:28,rasp:.4,ring:[[220,3,.6],[700,4,.9],[1700,5,.8],[3200,5,.4]],pipe:.0045,drive:2.4,top:[1600,8500],turbo:0,dump:0,pop:.4}};
 const REF=3000,vcache={};
 function voiceBuffers(c,id,cyl){const key=(VOICE[id]?id:cyl)+'@'+c.sampleRate;if(vcache[key])return vcache[key];const V=VOICE[id]||VOICE[cyl]||VOICE[4],sr=c.sampleRate,CY=16,len=Math.round(CY*120/REF*sr),rn=rng(cyl*31+V.decay);
  // One loop holds 16 engine cycles so it does not sound like a single wave repeating
@@ -553,25 +553,25 @@ function voiceBuffers(c,id,cyl){const key=(VOICE[id]?id:cyl)+'@'+c.sampleRate;if
   for(let k=0;k<CY;k++)V.at.forEach((deg,i)=>{const a=V.amp[i]*(1+(rn()-.5)*(hot?.1:.24)),s0=Math.floor((k+(deg+(rn()-.5)*(hot?1.5:5))/720)*per),dec=V.decay*(hot?1:1.7)/720*per,att=(hot?2.2:9)/720*per,n=Math.floor(dec*6);
    for(let j=0;j<n;j++){const e=(1-Math.exp(-j/att))*Math.exp(-j/dec);ns+=((rn()*2-1)-ns)*(hot?.75:.3);d[((s0+j)%len+len)%len]+=a*e*(1-.55*Math.min(1,j/(dec*2.2)))+a*e*ns*V.rasp*(hot?1.5:.5)}});
   // A tailpipe radiates the edge of each pulse far better than its body; body sets how much weight stays
-  let lpv=0;const kk=1-Math.exp(-6.2832*900/sr);for(let pass=0;pass<2;pass++)for(let i=0;i<len;i++){const x=d[i];lpv+=(x-lpv)*kk;if(pass)d[i]=x*V.body*(hot?1:1.6)+(x-lpv)*1.7}
+  let lpv=0;const kk=1-Math.exp(-6.2832*900/sr);for(let pass=0;pass<2;pass++)for(let i=0;i<len;i++){const x=d[i];lpv+=(x-lpv)*kk;if(pass)d[i]=x*V.body*(hot?1:1.6)+(x-lpv)*1.25}
   let m=0,q=0;for(const x of d)m+=x;m/=len;for(let i=0;i<len;i++){d[i]-=m;q+=d[i]*d[i]}q=.3/Math.sqrt(q/len);for(let i=0;i<len;i++)d[i]*=q;return b};
  // The pipe: a short impulse response with fixed resonances, so the tone stays put while the revs move through it
  const il=Math.floor(sr*.11),ir=c.createBuffer(1,il,sr),h=ir.getChannelData(0);h[0]=1;for(let n=1;n<9;n++){const at=Math.floor(n*V.pipe*sr);if(at<il)h[at]+=Math.pow(-.62,n)}
  for(const[f,q,a]of V.ring)for(let i=0;i<il;i++){const x=i/sr;h[i]+=a*Math.sin(6.2832*f*x)*Math.exp(-Math.PI*f*x/q)*6.2832*f/(sr*q)*2.4}
  let e=0;for(const x of h)e+=x*x;for(let i=0;i<il;i++)h[i]/=Math.sqrt(e);
  return vcache[key]={V,on:loop(true),off:loop(false),ir}}
-function makeEngine(c,dest,noise){const N=t=>c.createGain(),gOn=N(),gOff=N(),pre=N(),cv=c.createConvolver(),lp=c.createBiquadFilter(),sh=c.createWaveShaper(),dc=c.createBiquadFilter(),bite=c.createBiquadFilter(),cut=N(),g=N();cv.normalize=false;
- const w=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/512-1;w[i]=Math.tanh(x*2.2+.12)-Math.tanh(.12)}sh.curve=w;sh.oversample='2x';lp.type='lowpass';lp.Q.value=.8;dc.type='highpass';dc.frequency.value=32;bite.type='highshelf';bite.frequency.value=900;bite.gain.value=11;g.gain.value=0;gOn.gain.value=0;
- gOn.connect(pre);gOff.connect(pre);pre.connect(cv).connect(bite).connect(lp).connect(sh).connect(dc).connect(cut).connect(g).connect(dest);
+function makeEngine(c,dest,noise){const N=t=>c.createGain(),gOn=N(),gOff=N(),pre=N(),cv=c.createConvolver(),lp=c.createBiquadFilter(),sh=c.createWaveShaper(),dc=c.createBiquadFilter(),bite=c.createBiquadFilter(),cut=N(),g=N(),deep=c.createBiquadFilter(),chest=c.createBiquadFilter(),soft=c.createBiquadFilter();deep.type='lowshelf';deep.frequency.value=170;chest.type='peaking';chest.frequency.value=260;chest.Q.value=.7;soft.type='highshelf';soft.frequency.value=1100;cv.normalize=false;
+ const w=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/512-1;w[i]=Math.tanh(x*2.2+.12)-Math.tanh(.12)}sh.curve=w;sh.oversample='2x';lp.type='lowpass';lp.Q.value=.8;dc.type='highpass';dc.frequency.value=32;bite.type='highshelf';bite.frequency.value=900;bite.gain.value=8;g.gain.value=0;gOn.gain.value=0;
+ gOn.connect(pre);gOff.connect(pre);pre.connect(cv).connect(bite).connect(lp).connect(sh).connect(dc).connect(deep).connect(chest).connect(soft).connect(cut).connect(g).connect(dest);
  // Turbo: a thin whistle plus rushing air
  const wh=c.createOscillator(),wg=N(),ai=c.createBufferSource(),af=c.createBiquadFilter(),ag=N();wh.type='sine';wg.gain.value=ag.gain.value=0;ai.buffer=noise;ai.loop=true;af.type='bandpass';af.Q.value=5;wh.connect(wg).connect(dest);ai.connect(af).connect(ag).connect(dest);wh.start();ai.start();
- return{c,dest,noise,gOn,gOff,pre,cv,lp,cut,g,wh,wg,af,ag,id:null,boost:0,was:false,last:0,popT:0}}
-function tuneEngine(e,id,cyl){if(e.id===id)return;e.id=id;const b=voiceBuffers(e.c,id,cyl);e.V=b.V;e.src?.forEach(s=>s.stop());e.cv.buffer=b.ir;e.src=[[b.on,e.gOn],[b.off,e.gOff]].map(([x,to])=>{const s=e.c.createBufferSource();s.buffer=x;s.loop=true;s.connect(to);s.start();return s});e.pre.gain.value=b.V.drive*.42;e.boost=0}
+ return{deep,chest,soft,c,dest,noise,gOn,gOff,pre,cv,lp,cut,g,wh,wg,af,ag,id:null,boost:0,was:false,last:0,popT:0}}
+function tuneEngine(e,id,cyl){if(e.id===id)return;e.id=id;const b=voiceBuffers(e.c,id,cyl);e.V=b.V;e.src?.forEach(s=>s.stop());e.cv.buffer=b.ir;e.src=[[b.on,e.gOn],[b.off,e.gOff]].map(([x,to])=>{const s=e.c.createBufferSource();s.buffer=x;s.loop=true;s.connect(to);s.start();return s});e.pre.gain.value=b.V.drive*.42;[e.deep.gain.value,e.chest.gain.value,e.soft.gain.value,e.trim]=b.V.eq;e.boost=0}
 function blast(e,t,f,q,l,g,type='bandpass',to){const s=e.c.createBufferSource(),fl=e.c.createBiquadFilter(),a=e.c.createGain();s.buffer=e.noise;fl.type=type;fl.frequency.value=f;fl.Q.value=q;a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+.002);a.gain.exponentialRampToValueAtTime(.001,t+l);s.connect(fl).connect(a).connect(to||e.dest);s.start(t,Math.random()*1.5);s.stop(t+l+.02)}
 function runEngine(e,t,s,gas,level){tuneEngine(e,s.st.id,s.st.cyl);const V=e.V,rpm=s.rpm,load=gas&&s.cut<=0&&!s.blown,dt=clamp(t-e.last,0,.1);e.last=t;const sm=(p,v,k)=>p.setTargetAtTime(v,t,k);
  for(const x of e.src)sm(x.playbackRate,Math.max(.15,rpm*s.st.red/REF)*(1+(Math.random()-.5)*.006),.014);
  sm(e.gOn.gain,load?1:.12,.018);sm(e.gOff.gain,load?.12:.75,.03);sm(e.lp.frequency,lerp(V.top[0],V.top[1],clamp(rpm*rpm*.75+(load?.25:0)))*(load?1:.6),.03);
- sm(e.g.gain,s.blown?0:level*(load?.42+rpm*.3:.24+rpm*.12),.025);
+ sm(e.g.gain,s.blown?0:level*e.trim*(load?.42+rpm*.3:.24+rpm*.12),.025);
  // Rev limiter chops the spark
  sm(e.cut.gain,load&&rpm>1.0&&(t*17%1)<.45?.15:1,.004);
  const tb=clamp(V.turbo+.28*s.st.turbo);e.boost+=((load?clamp((rpm-.28)*1.7):0)-e.boost)*Math.min(1,dt*(load?2.6:9));sm(e.wh.frequency,2400+e.boost*5200+rpm*900,.05);sm(e.wg.gain,s.blown?0:level*tb*e.boost*.035,.05);sm(e.af.frequency,1800+e.boost*3800,.05);sm(e.ag.gain,s.blown?0:level*tb*e.boost*.13,.05);
