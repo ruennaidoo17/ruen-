@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Quarter Past Midnight</string>
+    <string name="title_activity_main">Quarter Past Midnight</string>
+    <string name="package_name">com.example.quarterpastmidnight</string>
+    <string name="custom_url_scheme">com.example.quarterpastmidnight</string>
+</resources>

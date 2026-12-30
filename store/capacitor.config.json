@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.quarterpastmidnight",
+  "appName": "Quarter Past Midnight",
+  "webDir": "www",
+  "backgroundColor": "#08191c",
+  "ios": { "contentInset": "never", "scrollEnabled": false },
+  "android": { "allowMixedContent": false }
+}
