@@ -210,6 +210,8 @@ try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.own){
  // Garages from before the car change carry over: same place in the ladder, same parts
  const to={kite:'fiesta',sable:'sentra',moray:'s40',iron:'z370',halo:'z370'};for(const k in to)if(s.own[k]){const n=to[k],o=s.own[n]||={lv:{...NOLV},st:defStyle(n)};for(const x in NOLV)o.lv[x]=Math.max(o.lv[x]|0,s.own[k].lv?.[x]|0);delete s.own[k]}
  s.cur=to[s.cur]||s.cur;s.own.fiesta||={lv:{...NOLV},st:defStyle('fiesta')};if(!s.own[s.cur])s.cur='fiesta';save={...save,...s}}}catch{}
+// Every car is unlocked from the start; anything already owned keeps its parts and paint
+for(const k in CARS)if(CARS[k].name&&!CARS[k].rival)save.own[k]||={lv:{...NOLV},st:defStyle(k)};
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
 const mine=()=>save.own[save.cur];
 
